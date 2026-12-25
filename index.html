@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>井字遊戲</title>
+<style>
+:root{color-scheme:light;--ink:#182b29;--muted:#657571;--green:#23685e;--orange:#be5737;--line:#dce8e2}
+*{box-sizing:border-box}
+body{min-height:100vh;min-height:100dvh;margin:0;display:grid;place-items:center;background:#f3f7f3;color:var(--ink);font-family:system-ui,"Noto Sans TC",sans-serif;padding:24px}
+main{width:min(100%,430px);background:white;border:1px solid var(--line);border-radius:28px;padding:clamp(20px,6vw,34px);box-shadow:0 15px 45px #1b473916}
+h1{font-size:clamp(27px,6vw,36px);margin:0 0 7px;letter-spacing:-.04em}
+.subtitle{color:var(--muted);margin:0 0 24px;font-size:14px}
+.scores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px}
+.score{background:#f4f7f5;border-radius:12px;padding:12px 4px;text-align:center;color:var(--muted);font-size:12px}
+.score strong{display:block;font-size:23px;color:var(--ink);margin-top:4px}
+.status{font-size:16px;font-weight:700;margin:0 0 12px;min-height:24px}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cell{aspect-ratio:1;border:1px solid var(--line);border-radius:15px;background:#f8faf8;font-size:clamp(36px,13vw,68px);line-height:1;font-weight:700;cursor:pointer;color:var(--ink);display:grid;place-items:center;transition:background .15s,transform .15s}
+.cell:not(:disabled):hover{background:#e9f3ed;transform:translateY(-1px)}
+.cell:focus-visible,button:focus-visible{outline:3px solid #639c8e;outline-offset:3px}
+.cell:disabled{cursor:default;opacity:1}
+.cell.x{color:var(--green)}.cell.o{color:var(--orange)}
+.cell.win{background:#dcefe3;border-color:#7bab93}
+.actions{display:flex;gap:10px;margin-top:22px}
+.actions button{flex:1;border-radius:12px;padding:13px 6px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+#next{border:1px solid var(--green);background:var(--green);color:white}
+#reset{border:1px solid var(--line);background:white;color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>井字遊戲</h1>
+<p class="subtitle">雙人對戰 · 率先連成一線即獲勝</p>
+<div class="scores" aria-label="比分">
+<div class="score">X 勝<strong id="scoreX">0</strong></div>
+<div class="score">平手<strong id="scoreDraw">0</strong></div>
+<div class="score">O 勝<strong id="scoreO">0</strong></div>
+</div>
+<p class="status" id="status" role="status" aria-live="polite">輪到 X 下棋</p>
+<div class="board" id="board" aria-label="井字棋盤"></div>
+<div class="actions"><button id="next" type="button">重新開始</button><button id="reset" type="button">清除比分</button></div>
+</main>
+<script>
+"use strict";
+const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const board=document.getElementById("board");
+const status=document.getElementById("status");
+const scores={X:0,O:0,draw:0};
+let state,turn,finished;
+const cells=Array.from({length:9},(_,i)=>{
+  const cell=document.createElement("button");
+  cell.type="button";
+  cell.className="cell";
+  cell.addEventListener("click",()=>play(i));
+  board.appendChild(cell);
+  return cell;
+});
+function showScores(){
+  document.getElementById("scoreX").textContent=scores.X;
+  document.getElementById("scoreO").textContent=scores.O;
+  document.getElementById("scoreDraw").textContent=scores.draw;
+}
+function render(win=[]){
+  cells.forEach((cell,i)=>{
+    const mark=state[i];
+    cell.textContent=mark==="X"?"×":mark==="O"?"○":"";
+    cell.className="cell"+(mark?" "+mark.toLowerCase():"")+(win.includes(i)?" win":"");
+    cell.disabled=finished||Boolean(mark);
+    cell.setAttribute("aria-label", "第 "+(Math.floor(i/3)+1)+" 列第 "+(i%3+1)+" 欄："+(mark||"空格"));
+  });
+}
+function newGame(){
+  state=Array(9).fill("");turn="X";finished=false;
+  status.textContent="輪到 X 下棋";
+  render();
+}
+function play(i){
+  if(finished||state[i])return;
+  state[i]=turn;
+  const win=lines.find(line=>line.every(index=>state[index]===turn));
+  if(win){
+    finished=true;
+    scores[turn]++;
+    status.textContent=turn+" 獲勝！";
+    showScores();render(win);return;
+  }
+  if(state.every(Boolean)){
+    finished=true;scores.draw++;
+    status.textContent="平手！";showScores();render();return;
+  }
+  turn=turn==="X"?"O":"X";
+  status.textContent="輪到 "+turn+" 下棋";
+  render();
+}
+document.getElementById("next").addEventListener("click",newGame);
+document.getElementById("reset").addEventListener("click",()=>{
+  scores.X=scores.O=scores.draw=0;showScores();newGame();
+});
+newGame();
+</script>
+</body>
+</html>
