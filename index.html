@@ -11,6 +11,9 @@ body{min-height:100vh;min-height:100dvh;margin:0;display:grid;place-items:center
 main{width:min(100%,430px);background:white;border:1px solid var(--line);border-radius:28px;padding:clamp(20px,6vw,34px);box-shadow:0 15px 45px #1b473916}
 h1{font-size:clamp(27px,6vw,36px);margin:0 0 7px;letter-spacing:-.04em}
 .subtitle{color:var(--muted);margin:0 0 24px;font-size:14px}
+.modes{display:flex;gap:8px;margin-bottom:18px;padding:4px;border-radius:12px;background:#edf3ef}
+.modes button{flex:1;padding:10px 5px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+.modes button[aria-pressed="true"]{background:var(--green);color:white}
 .scores{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:20px}
 .score{background:#f4f7f5;border-radius:12px;padding:12px 4px;text-align:center;color:var(--muted);font-size:12px}
 .score strong{display:block;font-size:23px;color:var(--ink);margin-top:4px}
@@ -31,11 +34,15 @@ h1{font-size:clamp(27px,6vw,36px);margin:0 0 7px;letter-spacing:-.04em}
 <body>
 <main>
 <h1>井字遊戲</h1>
-<p class="subtitle">雙人對戰 · 率先連成一線即獲勝</p>
+<p class="subtitle">率先連成一線即獲勝</p>
+<div class="modes" role="group" aria-label="遊戲模式">
+<button id="twoPlayer" type="button" aria-pressed="true">雙人對戰</button>
+<button id="computer" type="button" aria-pressed="false">人機對戰</button>
+</div>
 <div class="scores" aria-label="比分">
-<div class="score">X 勝<strong id="scoreX">0</strong></div>
+<div class="score"><span id="labelX">X 勝</span><strong id="scoreX">0</strong></div>
 <div class="score">平手<strong id="scoreDraw">0</strong></div>
-<div class="score">O 勝<strong id="scoreO">0</strong></div>
+<div class="score"><span id="labelO">O 勝</span><strong id="scoreO">0</strong></div>
 </div>
 <p class="status" id="status" role="status" aria-live="polite">輪到 X 下棋</p>
 <div class="board" id="board" aria-label="井字棋盤"></div>
@@ -46,56 +53,114 @@ h1{font-size:clamp(27px,6vw,36px);margin:0 0 7px;letter-spacing:-.04em}
 const lines=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
 const board=document.getElementById("board");
 const status=document.getElementById("status");
-const scores={X:0,O:0,draw:0};
-let state,turn,finished;
+const twoPlayer=document.getElementById("twoPlayer");
+const computer=document.getElementById("computer");
+const scores={two:{X:0,O:0,draw:0},ai:{X:0,O:0,draw:0}};
+let mode="two",state,turn,finished,aiTimer=null;
 const cells=Array.from({length:9},(_,i)=>{
   const cell=document.createElement("button");
   cell.type="button";
   cell.className="cell";
-  cell.addEventListener("click",()=>play(i));
+  cell.addEventListener("click",()=>{
+    if(mode==="ai"&&turn==="O")return;
+    play(i);
+  });
   board.appendChild(cell);
   return cell;
 });
 function showScores(){
-  document.getElementById("scoreX").textContent=scores.X;
-  document.getElementById("scoreO").textContent=scores.O;
-  document.getElementById("scoreDraw").textContent=scores.draw;
+  const tally=scores[mode];
+  document.getElementById("scoreX").textContent=tally.X;
+  document.getElementById("scoreO").textContent=tally.O;
+  document.getElementById("scoreDraw").textContent=tally.draw;
 }
 function render(win=[]){
   cells.forEach((cell,i)=>{
     const mark=state[i];
     cell.textContent=mark==="X"?"×":mark==="O"?"○":"";
     cell.className="cell"+(mark?" "+mark.toLowerCase():"")+(win.includes(i)?" win":"");
-    cell.disabled=finished||Boolean(mark);
-    cell.setAttribute("aria-label", "第 "+(Math.floor(i/3)+1)+" 列第 "+(i%3+1)+" 欄："+(mark||"空格"));
+    cell.disabled=finished||Boolean(mark)||(mode==="ai"&&turn==="O");
+    cell.setAttribute("aria-label","第 "+(Math.floor(i/3)+1)+" 列第 "+(i%3+1)+" 欄："+(mark||"空格"));
   });
 }
+function cancelAI(){
+  if(aiTimer!==null){clearTimeout(aiTimer);aiTimer=null;}
+}
 function newGame(){
+  cancelAI();
   state=Array(9).fill("");turn="X";finished=false;
-  status.textContent="輪到 X 下棋";
+  status.textContent=mode==="ai"?"輪到你下棋（X）":"輪到 X 下棋";
   render();
 }
+function setMode(next){
+  if(mode!==next){
+    mode=next;
+    twoPlayer.setAttribute("aria-pressed",String(mode==="two"));
+    computer.setAttribute("aria-pressed",String(mode==="ai"));
+    document.getElementById("labelX").textContent=mode==="ai"?"你獲勝":"X 勝";
+    document.getElementById("labelO").textContent=mode==="ai"?"電腦勝":"O 勝";
+    showScores();
+    newGame();
+  }
+}
+function winningLine(position,mark){
+  return lines.find(line=>line.every(index=>position[index]===mark));
+}
+function minimax(position,next,depth){
+  if(winningLine(position,"O"))return 10-depth;
+  if(winningLine(position,"X"))return depth-10;
+  if(position.every(Boolean))return 0;
+  let best=next==="O"?-Infinity:Infinity;
+  for(let i=0;i<9;i++){
+    if(position[i])continue;
+    position[i]=next;
+    const value=minimax(position,next==="O"?"X":"O",depth+1);
+    position[i]="";
+    best=next==="O"?Math.max(best,value):Math.min(best,value);
+  }
+  return best;
+}
+function bestMove(position){
+  let best=-Infinity,choices=[];
+  for(const i of [4,0,2,6,8,1,3,5,7]){
+    if(position[i])continue;
+    position[i]="O";
+    const value=minimax(position,"X",1);
+    position[i]="";
+    if(value>best){best=value;choices=[i];}
+    else if(value===best){choices.push(i);}
+  }
+  return choices[Math.floor(Math.random()*choices.length)];
+}
 function play(i){
-  if(finished||state[i])return;
+  if(finished||!Number.isInteger(i)||i<0||i>=9||state[i])return;
   state[i]=turn;
-  const win=lines.find(line=>line.every(index=>state[index]===turn));
+  const win=winningLine(state,turn);
   if(win){
     finished=true;
-    scores[turn]++;
-    status.textContent=turn+" 獲勝！";
+    scores[mode][turn]++;
+    status.textContent=mode==="ai"?(turn==="X"?"你獲勝了！":"電腦獲勝！"):turn+" 獲勝！";
     showScores();render(win);return;
   }
   if(state.every(Boolean)){
-    finished=true;scores.draw++;
+    finished=true;scores[mode].draw++;
     status.textContent="平手！";showScores();render();return;
   }
   turn=turn==="X"?"O":"X";
-  status.textContent="輪到 "+turn+" 下棋";
+  status.textContent=mode==="ai"?(turn==="X"?"輪到你下棋（X）":"電腦思考中…"):"輪到 "+turn+" 下棋";
   render();
+  if(mode==="ai"&&turn==="O"){
+    aiTimer=setTimeout(()=>{
+      aiTimer=null;
+      if(mode==="ai"&&!finished&&turn==="O")play(bestMove(state.slice()));
+    },350);
+  }
 }
+twoPlayer.addEventListener("click",()=>setMode("two"));
+computer.addEventListener("click",()=>setMode("ai"));
 document.getElementById("next").addEventListener("click",newGame);
 document.getElementById("reset").addEventListener("click",()=>{
-  scores.X=scores.O=scores.draw=0;showScores();newGame();
+  scores[mode]={X:0,O:0,draw:0};showScores();newGame();
 });
 newGame();
 </script>
